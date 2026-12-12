@@ -1,120 +1,90 @@
-import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { OrgNode } from "../../lib/types";
-import { Avatar } from "../ui";
+import { count } from "../../lib/format";
 import { inferTier, TIER_STYLES } from "../../lib/orgTiers";
-import ConnectorSvg from "./ConnectorSvg";
+import { Avatar, cx } from "../ui";
+import { personAnchor, type BranchProps } from "./OrgList";
 
-const CONNECTOR_TINT: Record<string, string> = {
-  executive: "stroke-accent-2/50",
-  leadership: "stroke-accent-2/30",
-  manager: "stroke-border",
-  ic: "stroke-border/60",
-};
+const LINE = "absolute border-border-strong/70";
 
-const BADGE_TINT: Record<string, string> = {
-  executive: "text-accent-2 bg-accent-2/10 border-accent-2/40",
-  leadership: "text-accent-2 bg-accent-2/10 border-accent-2/30",
-  manager: "text-accent bg-accent/10 border-accent/30",
-  ic: "text-accent bg-accent/10 border-accent/30",
-};
-
-export default function OrgTreeNode({ node, depth }: { node: OrgNode; depth: number }) {
-  // Only the root auto-opens. Unlike the flat list view, chart-view rows lay
-  // siblings out horizontally — some department heads in this org have 20+
-  // direct reports with no intermediate manager tier, so auto-opening every
-  // depth-1 node (mirroring the list view's depth<2) fans out into an
-  // unusably wide canvas. One open tier plus collapsed-badge affordances
-  // keeps the default view navigable.
-  const [open, setOpen] = useState(depth === 0);
-  const hasReports = node.reports.length > 0;
-  const tier = inferTier(node.title, depth);
-  const style = TIER_STYLES[tier];
-
-  const cardInner = (
-    <>
-      <div className="flex items-center gap-2">
-        <Avatar first={node.first_name} last={node.last_name} size={style.avatar} />
-        <div className="min-w-0 flex-1">
-          <div className={`truncate ${style.name}`}>
-            {node.first_name} {node.last_name}
-          </div>
-          <div className={`truncate ${style.title}`}>{node.title}</div>
-        </div>
-        {hasReports && (
-          <Link
-            to={`/directory/${node.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="shrink-0 rounded p-0.5 text-muted hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-            aria-label={`View ${node.first_name} ${node.last_name}'s profile`}
-          >
-            <ArrowUpRight size={13} />
-          </Link>
-        )}
-      </div>
-      {hasReports && !open && (
-        <span
-          className={`mt-2 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${BADGE_TINT[tier]}`}
-        >
-          <ChevronDown size={10} className="-rotate-90" />
-          {node.reports.length} report{node.reports.length === 1 ? "" : "s"}
-        </span>
-      )}
-    </>
-  );
+/** One person's card, with their team laid out beneath it when open. */
+export default function OrgTreeNode({
+  node,
+  depth,
+  ...branch
+}: { node: OrgNode; depth: number } & BranchProps) {
+  const { open, onToggle, pickedId, youId } = branch;
+  const style = TIER_STYLES[inferTier(node.title, depth)];
+  const name = `${node.first_name} ${node.last_name}`;
+  const team = node.reports.length;
+  const isOpen = team > 0 && open.has(node.id);
+  const last = team - 1;
 
   return (
-    <div className="flex flex-col items-center" data-open={open ? "true" : "false"}>
-      {hasReports ? (
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className={`rounded-md border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${style.card} ${style.padding} ${style.minWidth}`}
-        >
-          {cardInner}
-        </button>
-      ) : (
+    <div className="flex flex-col items-center">
+      <div
+        id={personAnchor(node.id)}
+        className={cx(
+          "overflow-hidden rounded-panel bg-surface-2 shadow-stage",
+          style.width,
+          node.id === pickedId && "outline outline-2 outline-offset-2 outline-accent"
+        )}
+      >
         <Link
           to={`/directory/${node.id}`}
-          className={`block rounded-md border text-left transition-colors duration-150 hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${style.card} ${style.padding} ${style.minWidth}`}
+          className={cx(
+            "flex items-center gap-2.5 outline-offset-[-3px] transition-colors duration-150 hover:bg-surface-3",
+            style.padding
+          )}
         >
-          {cardInner}
+          <Avatar
+            first={node.first_name}
+            last={node.last_name}
+            department={node.department_name}
+            you={node.id === youId}
+            size={style.avatar}
+          />
+          <span className="min-w-0">
+            <span className={cx("block truncate leading-snug", style.name)}>{name}</span>
+            <span className="block truncate text-[0.8125rem] leading-snug text-muted" title={node.title}>
+              {node.title}
+            </span>
+          </span>
         </Link>
-      )}
+        {team > 0 && (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-label={`${name}'s team, ${count(team, "report")}`}
+            onClick={() => onToggle(node.id)}
+            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border text-sm font-medium text-fg-soft outline-offset-[-3px] transition-colors duration-150 hover:bg-surface-3 hover:text-fg fine:min-h-9"
+          >
+            {count(team, "report")}
+            <ChevronDown
+              size={15}
+              aria-hidden="true"
+              className={cx("transition-transform duration-200 ease-glide", isOpen && "rotate-180")}
+            />
+          </button>
+        )}
+      </div>
 
-      {hasReports && (
-        <div
-          className="grid transition-[grid-template-rows] duration-300 ease-out"
-          // maxWidth is the load-bearing part here, not just gridTemplateRows:
-          // grid/flex track sizing measures a collapsed row's max-content
-          // width regardless of its 0fr height, so every closed branch would
-          // otherwise still reserve full horizontal space for its (hidden)
-          // subtree — capping width to 0 when closed is what actually keeps
-          // the canvas from fanning out to the width of every branch at once.
-          style={{ gridTemplateRows: open ? "1fr" : "0fr", maxWidth: open ? undefined : 0 }}
-        >
-          <div className="overflow-hidden">
-            {/* relative + pt-6 reserves space for the absolutely-positioned
-                connector, so the row below determines this wrapper's width
-                (not the other way round) — avoids a shrink-to-fit/percentage
-                sizing loop between the connector and the row it overlays. */}
-            <div className="relative pt-6">
-              <ConnectorSvg
-                childCount={node.reports.length}
-                tint={CONNECTOR_TINT[tier]}
-                className="absolute inset-x-0 top-0 h-6 w-full"
-              />
-              <div className="flex items-start">
-                {node.reports.map((r) => (
-                  <div key={r.id} className="flex justify-center px-3 pb-2">
-                    <OrgTreeNode node={r} depth={depth + 1} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+      {isOpen && (
+        <div className="relative animate-fade-in pt-6">
+          <span aria-hidden="true" className={cx(LINE, "left-1/2 top-0 h-6 border-l")} />
+          <ul className="flex items-start">
+            {node.reports.map((report, i) => (
+              // Each half of the crossbar belongs to a report, so it always ends
+              // exactly above the first and last card, whatever their widths.
+              <li key={report.id} className="relative flex justify-center px-2 pt-6">
+                {i > 0 && <span aria-hidden="true" className={cx(LINE, "left-0 right-1/2 top-0 border-t")} />}
+                {i < last && <span aria-hidden="true" className={cx(LINE, "left-1/2 right-0 top-0 border-t")} />}
+                <span aria-hidden="true" className={cx(LINE, "left-1/2 top-0 h-6 border-l")} />
+                <OrgTreeNode node={report} depth={depth + 1} {...branch} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

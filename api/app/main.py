@@ -22,7 +22,7 @@ def create_app() -> FastAPI:
     settings.validate_secrets()
 
     app = FastAPI(
-        title="PeopleDesk API",
+        title="Sage API",
         version="0.1.0",
         description="HRMS with a core AI agent. Modules added per milestone.",
     )
@@ -49,7 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(policy.router)
     app.include_router(agent.router)
 
-    logger.info("PeopleDesk API initialized (env=%s)", settings.app_env)
+    logger.info("Sage API initialized (env=%s)", settings.app_env)
     return app
 
 

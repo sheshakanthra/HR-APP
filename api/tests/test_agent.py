@@ -7,13 +7,16 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.agent import AgentConversation, HRTicket
 from app.models.enums import LeaveStatus, RBACRole
 from app.models.user import User
-from app.services.agent.service import run_chat
+from app.services.agent.claims import claims_hr_contact
+from app.services.agent.groq_client import LLMUnavailableError
+from app.services.agent.service import MAX_TOOL_ROUNDS, run_chat
 from app.services.agent.tools import (
     ContactArgs,
     SearchArgs,
@@ -217,3 +220,102 @@ def test_conversation_access_is_self_scoped(client, auth_headers):
     # a DIFFERENT user (hr_admin) must not read it
     r = client.get(f"/agent/conversations/{conv_id}", headers=auth_headers["hr_admin"])
     assert r.status_code == 404
+
+
+# ---- honesty: HR-contact claims must be backed by a ticket ----
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can’t share that. I’ll forward your request to a human HR representative.",
+        "I've escalated your concern.",
+        "Your request has been passed to HR.",
+        "A human **HR representative** will reach out to you directly.",
+        "Let me flag this for HR.",
+    ],
+)
+def test_claims_hr_contact_detected(text):
+    assert claims_hr_contact(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can't share that information.",
+        "Would you like me to escalate this to HR?",
+        "If you'd like, I'll forward this to HR.",
+        "I can escalate this to a human HR representative.",
+        "Your leave request is pending. Jeffrey Doyle will review it.",
+        "You should notify HR at least 30 days before the intended start.",
+        "I've submitted your leave request. It has been forwarded to your manager.",
+    ],
+)
+def test_offers_and_policy_text_are_not_claims(text):
+    assert not claims_hr_contact(text)
+
+
+def _chat_and_tickets(responses):
+    """Run one scripted turn; return (reply, client, tickets opened). Cleans up."""
+    db = SessionLocal()
+    try:
+        user = db.scalar(select(User).where(User.rbac_role == RBACRole.employee).limit(1))
+        before = set(db.scalars(select(HRTicket.id)))
+        conv = AgentConversation(user_id=user.id, title="claims")
+        db.add(conv)
+        db.flush()
+        client = ScriptedClient(responses)
+        reply = run_chat(db, user=user, conversation=conv, user_text="hello", client=client)
+        new = [t for t in db.scalars(select(HRTicket)) if t.id not in before]
+        content = reply.content
+        for t in new:
+            db.delete(t)
+        db.commit()
+        return content, client, len(new)
+    finally:
+        db.close()
+
+
+_FALSE_CLAIM = "I'll forward this to a human HR representative."
+
+
+def test_unbacked_claim_is_rewritten():
+    content, client, tickets = _chat_and_tickets(
+        [FakeResponse(content=_FALSE_CLAIM), FakeResponse(content="I can't share that.")]
+    )
+    assert content == "I can't share that."
+    assert client.calls == 2
+    assert tickets == 0
+
+
+def test_repeated_claim_opens_a_real_ticket():
+    content, _, tickets = _chat_and_tickets(
+        [FakeResponse(content=_FALSE_CLAIM), FakeResponse(content=_FALSE_CLAIM)]
+    )
+    assert content == _FALSE_CLAIM
+    assert tickets == 1
+
+
+def test_too_many_tool_rounds_opens_a_ticket():
+    looping = [
+        FakeResponse(tool_calls=[FakeCall(f"c{i}", "get_leave_balance", "{}")])
+        for i in range(MAX_TOOL_ROUNDS)
+    ]
+    content, _, tickets = _chat_and_tickets(looping)
+    assert "flagged" in content
+    assert tickets == 1
+
+
+# ---- API: provider failure is a clear 503, and saves nothing ----
+
+def test_llm_failure_returns_503(client, auth_headers, monkeypatch):
+    class Down:
+        def create(self, messages, tools):
+            raise LLMUnavailableError("down")
+
+    monkeypatch.setattr("app.api.routes.agent.get_groq_client", lambda: Down())
+    before = client.get("/agent/conversations", headers=auth_headers["employee"]).json()
+    r = client.post("/agent/chat", headers=auth_headers["employee"], json={"message": "hi"})
+    assert r.status_code == 503
+    assert "unavailable" in r.json()["detail"]
+    after = client.get("/agent/conversations", headers=auth_headers["employee"]).json()
+    assert after == before

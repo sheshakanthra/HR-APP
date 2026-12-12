@@ -13,10 +13,21 @@ from sqlalchemy.orm import Session
 
 from app.models.agent import AgentConversation, AgentMessage
 from app.models.user import User
+from app.services.agent.claims import claims_hr_contact
 from app.services.agent.prompt import SYSTEM_PROMPT
 from app.services.agent.tools import ToolContext, dispatch, groq_tool_schemas
 
 MAX_TOOL_ROUNDS = 5
+
+TICKET_TOOLS = ("escalate_to_hr", "flag_for_human_review")
+
+# Sent back to the model when it promises HR contact without opening a ticket.
+UNBACKED_CLAIM_NOTE = (
+    "Your draft reply says HR was or will be contacted, but no ticket was opened "
+    "for this message, so that is not true. If this needs a human, call "
+    "`escalate_to_hr` or `flag_for_human_review` now. Otherwise rewrite the reply "
+    "without that statement. Do not mention this note."
+)
 
 
 class LLMClient(Protocol):
@@ -53,6 +64,8 @@ def run_chat(
 
     tools = groq_tool_schemas()
     collected_sources: list[dict] = []
+    ticket_opened = False
+    claim_challenged = False
 
     for _round in range(MAX_TOOL_ROUNDS):
         response = client.create(messages=messages, tools=tools)
@@ -60,6 +73,14 @@ def run_chat(
         content = getattr(response, "content", None) or ""
 
         if not tool_calls:
+            if not ticket_opened and claims_hr_contact(content):
+                if not claim_challenged:
+                    claim_challenged = True
+                    messages.append({"role": "assistant", "content": content})
+                    messages.append({"role": "system", "content": UNBACKED_CLAIM_NOTE})
+                    continue
+                # Still promising HR contact: open the ticket so it is true.
+                _open_ticket(ctx, conversation, user_text)
             final = AgentMessage(
                 conversation_id=conversation.id,
                 role="assistant",
@@ -89,6 +110,8 @@ def run_chat(
             except json.JSONDecodeError:
                 args = {}
             result, audit_meta = dispatch(ctx, name, args)
+            if name in TICKET_TOOLS and audit_meta["status"] == "ok":
+                ticket_opened = True
 
             if name == "search_policy_docs" and result.get("grounded"):
                 for r in result["results"]:
@@ -116,14 +139,31 @@ def run_chat(
                 }
             )
 
-    # Safety valve: too many tool rounds.
+    # Safety valve: too many tool rounds. The reply promises a human, so make sure
+    # a ticket exists.
+    if not ticket_opened:
+        _open_ticket(ctx, conversation, user_text)
     final = AgentMessage(
         conversation_id=conversation.id,
         role="assistant",
-        content="I wasn't able to complete that. Let me flag it for a human HR representative.",
+        content="I wasn't able to complete that. I've flagged it for a human HR representative.",
         sources=collected_sources or None,
     )
     db.add(final)
     db.commit()
     db.refresh(final)
     return final
+
+
+def _open_ticket(ctx: ToolContext, conversation: AgentConversation, user_text: str) -> None:
+    """Open an HR ticket on the agent's behalf, persisted like any other tool call."""
+    result, audit_meta = dispatch(ctx, "flag_for_human_review", {"reason": user_text})
+    ctx.db.add(
+        AgentMessage(
+            conversation_id=conversation.id,
+            role="tool",
+            content=json.dumps(result)[:4000],
+            tool_calls=audit_meta,
+        )
+    )
+    ctx.db.flush()

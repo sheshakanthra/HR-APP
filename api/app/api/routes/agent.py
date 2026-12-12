@@ -18,7 +18,7 @@ from app.schemas.agent import (
     ConversationOut,
     MessageOut,
 )
-from app.services.agent.groq_client import get_groq_client
+from app.services.agent.groq_client import LLMUnavailableError, get_groq_client
 from app.services.agent.service import run_chat
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -73,11 +73,21 @@ def chat(
         db.add(conv)
         db.flush()
 
-    reply = run_chat(
-        db,
-        user=user,
-        conversation=conv,
-        user_text=payload.message,
-        client=get_groq_client(),
-    )
+    try:
+        reply = run_chat(
+            db,
+            user=user,
+            conversation=conv,
+            user_text=payload.message,
+            client=get_groq_client(),
+        )
+    except LLMUnavailableError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "The assistant is unavailable right now. Please try again in a few minutes. "
+                "If you were booking leave, check My Leave first in case it went through."
+            ),
+        )
     return ChatResponse(conversation_id=conv.id, reply=MessageOut.model_validate(reply))

@@ -90,7 +90,7 @@ security teams can safely put in front of an entire company.
   generation, decoupled from the LLM provider
 
 **AI / LLM**
-- Groq (`llama-3.3-70b-versatile`) for generation, via the official SDK
+- Groq (`openai/gpt-oss-120b`) for generation, via the official SDK
 - A transparent, hand-rolled tool-dispatch loop — no third-party agent
   framework — for full control over guardrails and auditability
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { apiFetch, tokenStore, API_BASE } from "./api";
+import { ApiError, apiFetch, tokenStore, API_BASE } from "./api";
 import type { MeOut, RBACRole, TokenResponse } from "./types";
 
 interface AuthState {
@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ detail: "Login failed" }));
-      throw new Error(body.detail ?? "Login failed");
+      throw new ApiError(res.status, body.detail ?? "Login failed");
     }
     const data: TokenResponse = await res.json();
     tokenStore.set(data.access_token, data.refresh_token);

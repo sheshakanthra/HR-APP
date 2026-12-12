@@ -1,7 +1,8 @@
+import { lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import Layout from "./components/Layout";
-import { Spinner } from "./components/ui";
+import SageMark from "./components/SageMark";
 import LoginPage from "./pages/LoginPage";
 import DirectoryPage from "./pages/DirectoryPage";
 import ProfilePage from "./pages/ProfilePage";
@@ -9,15 +10,18 @@ import OrgChartPage from "./pages/OrgChartPage";
 import LeavePage from "./pages/LeavePage";
 import ApprovalsPage from "./pages/ApprovalsPage";
 import PolicyPage from "./pages/PolicyPage";
-import AgentPage from "./pages/AgentPage";
 import type { RBACRole } from "./lib/types";
+
+// Loaded on first visit: it brings the Markdown renderer with it.
+const AgentPage = lazy(() => import("./pages/AgentPage"));
 
 function Protected({ children, minRole }: { children: JSX.Element; minRole?: RBACRole }) {
   const { me, loading, hasRole } = useAuth();
   if (loading)
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg">
-        <Spinner label="starting session…" />
+      <div role="status" className="grid h-dvh place-items-center">
+        <SageMark size={44} className="animate-pulse" />
+        <span className="sr-only">Signing you in</span>
       </div>
     );
   if (!me) return <Navigate to="/login" replace />;

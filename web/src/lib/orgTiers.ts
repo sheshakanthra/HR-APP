@@ -14,50 +14,16 @@ export function inferTier(title: string, depth: number): Tier {
 }
 
 interface TierStyle {
-  card: string;
+  width: string;
   avatar: "sm" | "md";
   padding: string;
   name: string;
-  title: string;
-  badge: string;
-  minWidth: string;
 }
 
+// Seniority shows as size; colour is left to say which department someone is in.
 export const TIER_STYLES: Record<Tier, TierStyle> = {
-  executive: {
-    card: "bg-surface-2 border-accent-2/50",
-    avatar: "md",
-    padding: "p-4",
-    name: "text-base font-semibold text-slate-100",
-    title: "font-mono text-xs text-accent-2",
-    badge: "text-accent-2 bg-accent-2/10 border-accent-2/40",
-    minWidth: "min-w-[180px]",
-  },
-  leadership: {
-    card: "bg-surface border-accent-2/30",
-    avatar: "md",
-    padding: "p-3.5",
-    name: "text-sm font-medium text-slate-100",
-    title: "font-mono text-xs text-muted",
-    badge: "text-accent-2 bg-accent-2/10 border-accent-2/30",
-    minWidth: "min-w-[170px]",
-  },
-  manager: {
-    card: "bg-surface border-border",
-    avatar: "sm",
-    padding: "p-3",
-    name: "text-sm text-slate-100",
-    title: "font-mono text-[11px] text-muted",
-    badge: "text-accent bg-accent/10 border-accent/30",
-    minWidth: "min-w-[150px]",
-  },
-  ic: {
-    card: "bg-bg border-border/60",
-    avatar: "sm",
-    padding: "p-2",
-    name: "text-xs text-slate-200",
-    title: "font-mono text-[10px] text-muted",
-    badge: "text-accent bg-accent/10 border-accent/30",
-    minWidth: "min-w-[140px]",
-  },
+  executive: { width: "w-64", avatar: "md", padding: "p-4", name: "text-lg font-semibold" },
+  leadership: { width: "w-56", avatar: "md", padding: "p-3.5", name: "font-semibold" },
+  manager: { width: "w-52", avatar: "sm", padding: "p-3", name: "font-medium" },
+  ic: { width: "w-48", avatar: "sm", padding: "p-2.5", name: "font-medium" },
 };
