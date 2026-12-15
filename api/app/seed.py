@@ -6,7 +6,8 @@ leave types + balances, user accounts (RBAC roles), and sample policy docs.
 Run inside the container:  python -m app.seed
 Idempotent: refuses to run twice unless PEOPLEDESK_SEED_FORCE=true (which wipes).
 
-NOTE: All demo employees share one password (`Passw0rd!`) so we hash it ONCE
+NOTE: All demo employees share one password (SEED_DEMO_PASSWORD, `Passw0rd!`
+unless set) so we hash it ONCE
 and reuse the hash — Argon2 per-user hashing of 200 rows would be needlessly
 slow for throwaway seed data. The seed admin gets its own password.
 """
@@ -38,7 +39,7 @@ fake = Faker()
 Faker.seed(42)
 random.seed(42)
 
-DEMO_PASSWORD = "Passw0rd!"
+DEMO_PASSWORD = settings.seed_demo_password
 
 DEPARTMENTS = [
     "Engineering",
@@ -256,7 +257,10 @@ def seed() -> None:
         print(f"[seed]   departments: {len(departments)}")
         print(f"[seed]   leave types: {len(leave_types)}")
         print(f"[seed]   policies: {len(SAMPLE_POLICIES)}")
-        print(f"[seed]   demo password for all seeded employees: {DEMO_PASSWORD}")
+        if DEMO_PASSWORD == "Passw0rd!":
+            print(f"[seed]   demo password for all seeded employees: {DEMO_PASSWORD}")
+        else:
+            print("[seed]   demo password for all seeded employees: (SEED_DEMO_PASSWORD)")
         print(f"[seed]   super_admin: {settings.seed_admin_email} / (SEED_ADMIN_PASSWORD)")
     finally:
         db.close()

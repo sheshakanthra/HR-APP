@@ -132,7 +132,7 @@ state.
 
 | Account | Login |
 |---|---|
-| Any seeded employee | Their seeded email / `Passw0rd!` |
+| Any seeded employee | Their seeded email / `SEED_DEMO_PASSWORD` (`Passw0rd!` unless set) |
 | Super admin | `admin@sage.io` / `SEED_ADMIN_PASSWORD` |
 
 ### Manual Seed & Indexing

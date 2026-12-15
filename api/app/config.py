@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,17 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://peopledesk:change-me-in-real-life@postgres:5432/peopledesk"
     )
 
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        """Accept the plain postgres:// or postgresql:// addresses that hosted
+        databases such as Neon hand out, and point them at psycopg 3, the only
+        Postgres driver installed."""
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix):]
+        return value
+
     # --- Auth ---
     jwt_secret_key: str = Field(default="")
     jwt_algorithm: str = Field(default="HS256")
@@ -48,6 +59,9 @@ class Settings(BaseSettings):
     # --- Seed ---
     seed_admin_email: str = Field(default="admin@peopledesk.io")
     seed_admin_password: str = Field(default="Admin123!")
+    # Shared password for every seeded demo employee. Set your own before seeding
+    # a database that is reachable from the internet.
+    seed_demo_password: str = Field(default="Passw0rd!")
 
     def validate_secrets(self) -> None:
         """Raise a clear error if a required secret is unset or a placeholder.
