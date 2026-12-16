@@ -267,7 +267,18 @@ TOOLS: dict[str, Tool] = {
         "Get the current user's own leave requests. Optional status filter (pending/approved/rejected/cancelled).",
         LeaveRequestsArgs,
         _get_my_leave_requests,
-        {"type": "object", "properties": {"status": {"type": "string"}}},
+        {
+            "type": "object",
+            "properties": {
+                # Nullable: models often send `"status": null` to mean "all", and
+                # Groq rejects the whole call if the schema says string only.
+                "status": {
+                    "type": ["string", "null"],
+                    "enum": ["pending", "approved", "rejected", "cancelled", None],
+                    "description": "Leave out (or null) for every request.",
+                }
+            },
+        },
         audit_fields=("status",),
     ),
     "submit_leave_request": Tool(
