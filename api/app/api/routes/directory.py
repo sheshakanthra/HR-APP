@@ -71,10 +71,13 @@ def search_employees(
     count_stmt = select(func.count()).select_from(Employee)
 
     if search:
-        like = f"%{search.strip()}%"
+        # Runs of spaces collapse to one, so "michael  cooper" matches too.
+        like = f"%{' '.join(search.split())}%"
         cond = or_(
             Employee.first_name.ilike(like),
             Employee.last_name.ilike(like),
+            # A full name: "michael cooper" matches nobody field by field.
+            (Employee.first_name + " " + Employee.last_name).ilike(like),
             Employee.work_email.ilike(like),
             Employee.title.ilike(like),
         )

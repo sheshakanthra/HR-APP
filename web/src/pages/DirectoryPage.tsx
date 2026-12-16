@@ -223,9 +223,10 @@ function NobodyFound({
   onSearch: (text: string) => void;
   onClear: () => void;
 }) {
-  // The API compares the text with one field at a time, so a full name matches nobody.
-  const words = search.split(/\s+/);
-  const lastWord = words.length > 1 ? words[words.length - 1] : null;
+  // Full names match, so a miss on several words is most likely one misspelt word:
+  // offer the first on its own.
+  const words = search.split(/\s+/).filter(Boolean);
+  const firstWord = words.length > 1 ? words[0] : null;
 
   return (
     <EmptyState
@@ -233,15 +234,15 @@ function NobodyFound({
       title={search ? `Nobody matches “${search}”` : "Nobody here yet"}
       action={
         <div className="flex flex-wrap justify-center gap-2.5">
-          {lastWord && <Button onClick={() => onSearch(lastWord)}>Search “{lastWord}” instead</Button>}
+          {firstWord && <Button onClick={() => onSearch(firstWord)}>Search “{firstWord}” instead</Button>}
           <Button variant="secondary" onClick={onClear}>
             Show everyone
           </Button>
         </div>
       }
     >
-      {lastWord
-        ? "Search looks at first names, last names, job titles and emails separately, so try one word."
+      {firstWord
+        ? "Check the spelling, or search one part of the name."
         : "Check the spelling, or look in all departments."}
     </EmptyState>
   );

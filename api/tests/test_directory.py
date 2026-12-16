@@ -30,6 +30,19 @@ def test_search_and_pagination(client, auth_headers):
         assert "employment_status" not in item
 
 
+def test_full_name_search_finds_the_person(client, auth_headers):
+    db = SessionLocal()
+    try:
+        emp = db.scalar(select(Employee).order_by(Employee.id).limit(1))
+        first, last = emp.first_name, emp.last_name
+    finally:
+        db.close()
+    for text in (f"{first} {last}", f"  {first.lower()}   {last.upper()} "):
+        r = client.get("/directory/employees", params={"search": text}, headers=auth_headers["employee"])
+        assert r.status_code == 200
+        assert any(i["first_name"] == first and i["last_name"] == last for i in r.json()["items"]), text
+
+
 def test_org_chart_has_single_root(client, auth_headers):
     r = client.get("/directory/org-chart", headers=auth_headers["super_admin"])
     assert r.status_code == 200
