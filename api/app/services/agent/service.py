@@ -7,6 +7,7 @@ calling Groq. Every user/assistant/tool message and every tool call is persisted
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
@@ -18,6 +19,26 @@ from app.services.agent.prompt import SYSTEM_PROMPT
 from app.services.agent.tools import ToolContext, dispatch, groq_tool_schemas
 
 MAX_TOOL_ROUNDS = 5
+
+
+def date_note(today: date | None = None) -> str:
+    """Today's date and the next three weeks, sent with every turn.
+
+    Without it the model resolves "next Monday" against its training data and
+    books the wrong days. The calendar is there because models also slip on
+    weekday arithmetic ("Tuesday of the week after next"); reading a date off
+    a list is reliable, and it costs about 100 tokens.
+    """
+    today = today or date.today()
+    days = ", ".join(
+        f"{d:%a} {d.isoformat()}" for d in (today + timedelta(days=i) for i in range(1, 22))
+    )
+    return (
+        f"Today is {today:%A}, {today.isoformat()}. Resolve relative dates such as "
+        "'tomorrow' or 'next Monday' from this date, and state the exact dates "
+        "back to the employee.\n"
+        f"Calendar for the next three weeks: {days}"
+    )
 
 TICKET_TOOLS = ("escalate_to_hr", "flag_for_human_review")
 
@@ -54,7 +75,10 @@ def run_chat(
     db.flush()
 
     # Rebuild the running transcript for the model.
-    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages: list[dict] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": date_note()},
+    ]
     for m in conversation.messages:
         if m.role == "user":
             messages.append({"role": "user", "content": m.content})

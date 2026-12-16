@@ -16,7 +16,7 @@ from app.models.enums import LeaveStatus, RBACRole
 from app.models.user import User
 from app.services.agent.claims import claims_hr_contact
 from app.services.agent.groq_client import LLMUnavailableError
-from app.services.agent.service import MAX_TOOL_ROUNDS, run_chat
+from app.services.agent.service import MAX_TOOL_ROUNDS, date_note, run_chat
 from app.services.agent.tools import (
     ContactArgs,
     SearchArgs,
@@ -319,3 +319,35 @@ def test_llm_failure_returns_503(client, auth_headers, monkeypatch):
     assert "unavailable" in r.json()["detail"]
     after = client.get("/agent/conversations", headers=auth_headers["employee"]).json()
     assert after == before
+
+
+# ---- the model knows today's date ----
+
+def test_date_note_gives_today_and_a_calendar():
+    note = date_note(date(2026, 12, 16))
+    assert "Wednesday, 2026-12-16" in note
+    # "Tuesday of the week after next" can be read off, not worked out.
+    assert "Tue 2026-12-29" in note
+    assert "Wed 2027-01-06" in note and "2027-01-07" not in note
+
+
+def test_every_turn_tells_the_model_the_date():
+    seen = []
+
+    class Recording(ScriptedClient):
+        def create(self, messages, tools):
+            seen.append(messages)
+            return super().create(messages, tools)
+
+    db = SessionLocal()
+    try:
+        user = _emp_user()
+        conv = AgentConversation(user_id=user.id, title="date test")
+        db.add(conv)
+        db.flush()
+        run_chat(db, user=user, conversation=conv, user_text="hi", client=Recording([FakeResponse(content="Hello")]))
+        system = [m["content"] for m in seen[0] if m["role"] == "system"]
+        assert any(date.today().isoformat() in c for c in system)
+    finally:
+        db.rollback()
+        db.close()
