@@ -218,3 +218,40 @@ def test_manager_cannot_approve_non_report(client, team):
     resp = client.post(f"/leave/requests/{req['id']}/approve", headers=other_h, json={})
     assert resp.status_code == 403
     client.post(f"/leave/requests/{req['id']}/cancel", headers=rep_h)
+
+
+# ---- cancelling approved leave ----
+
+def _approved(team, start: date, end: date) -> int:
+    """Written directly: the API won't book leave in the past."""
+    db = SessionLocal()
+    try:
+        req = LeaveRequest(
+            employee_id=team["report_id"],
+            leave_type_id=team["type_by_code"]["ANNUAL"],
+            start_date=start,
+            end_date=end,
+            days=1,
+            reason="x",
+            status=LeaveStatus.approved,
+        )
+        db.add(req)
+        db.commit()
+        return req.id
+    finally:
+        db.close()
+
+
+def test_started_approved_leave_cannot_be_cancelled(client, team):
+    rep_h = _headers(client, team["report_email"])
+    req_id = _approved(team, date.today() - timedelta(days=1), date.today() + timedelta(days=1))
+    resp = client.post(f"/leave/requests/{req_id}/cancel", headers=rep_h)
+    assert resp.status_code == 400
+    assert "already started" in resp.json()["detail"]
+
+
+def test_approved_leave_starting_today_can_still_be_cancelled(client, team):
+    rep_h = _headers(client, team["report_email"])
+    req_id = _approved(team, date.today(), date.today())
+    resp = client.post(f"/leave/requests/{req_id}/cancel", headers=rep_h)
+    assert resp.status_code == 200 and resp.json()["status"] == "cancelled"

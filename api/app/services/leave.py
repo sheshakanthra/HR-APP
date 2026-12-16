@@ -206,6 +206,12 @@ def cancel_request(db: Session, *, request: LeaveRequest, actor: User) -> LeaveR
         raise LeaveValidationError(
             f"Cannot cancel a request in status '{request.status.value}'"
         )
+    # Same rule as the My leave page: approved leave can be cancelled up to and
+    # including its first day, not once it is under way or over.
+    if request.status == LeaveStatus.approved and request.start_date < date.today():
+        raise LeaveValidationError(
+            "Approved leave that has already started can't be cancelled. Ask HR to adjust it."
+        )
 
     request.status = LeaveStatus.cancelled
     balance = _get_balance(db, request.employee_id, request.leave_type_id)
